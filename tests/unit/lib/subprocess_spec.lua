@@ -37,4 +37,25 @@ describe("", function()
   end]])
     assert.True(result)
   end)
+  a.it("resolves parent-registered language aliases in subprocess", function()
+    local ts = require("neotest.lib.treesitter")
+    vim.filetype.add({ extension = { neotest_aliased_lua = "neotest_aliased_lua" } })
+    vim.treesitter.language.register("lua", "neotest_aliased_lua")
+
+    local tmp = vim.fn.tempname() .. ".neotest_aliased_lua"
+    vim.fn.writefile({ "local function test_aliased() end" }, tmp)
+
+    local opts = {}
+    local ok, tree = pcall(
+      ts.parse_positions,
+      tmp,
+      "(function_declaration name: (identifier) @test.name) @test.definition",
+      opts
+    )
+    vim.fn.delete(tmp)
+
+    assert.is_true(ok, tostring(tree))
+    assert.is_nil(opts.lang)
+    assert.are.same("test_aliased", tree:children()[1]:data().name)
+  end)
 end)
