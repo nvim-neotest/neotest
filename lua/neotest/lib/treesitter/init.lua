@@ -109,6 +109,11 @@ function neotest.lib.treesitter.normalise_query(lang, query)
   return query
 end
 
+local function resolve_lang(file_path)
+  local ft = lib.files.detect_filetype(file_path)
+  return ft and vim.treesitter.language.get_lang(ft) or ft
+end
+
 --- Return a treesitter tree root for file_path and the TreeSitter lang value for it
 ---@param file_path string
 ---@param content string
@@ -117,8 +122,7 @@ end
 function neotest.lib.treesitter.get_parse_root(file_path, content, opts)
   local fast = opts.fast ~= false
   nio.scheduler()
-  local ft = lib.files.detect_filetype(file_path)
-  local lang = vim.treesitter.language.get_lang(ft) or ft
+  local lang = opts.lang or resolve_lang(file_path)
   local lang_tree = vim.treesitter.get_string_parser(
     content,
     lang,
@@ -182,6 +186,11 @@ function neotest.lib.treesitter.parse_positions(file_path, query, opts)
       "Using `build_position` or `position_id` functions with subprocess parsing is not supported, switch to using strings for remote calls"
     )
     return neotest.lib.treesitter._parse_positions(file_path, query, opts)
+  end
+
+  if not opts.lang then
+    nio.scheduler()
+    opts = vim.tbl_extend("force", opts, { lang = resolve_lang(file_path) })
   end
 
   local raw_result, err = lib.subprocess.call(
