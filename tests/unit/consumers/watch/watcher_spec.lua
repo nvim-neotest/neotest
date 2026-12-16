@@ -8,6 +8,7 @@ describe("watcher", function()
   local dir = vim.fn.tempname()
   local file = dir .. "/main.c"
   local dep = dir .. "/helper.c"
+  local dep_from_lsp = vim.uri_to_fname(vim.uri_from_fname(dep))
   local requested
 
   local lsp_client = {
@@ -45,7 +46,7 @@ describe("watcher", function()
     config.setup({ watch = { symbol_queries = { c = "(call_expression) @symbol" } } })
     assert.True(subprocess.enabled())
 
-    assert.are.same({ file, dep }, linked_files())
+    assert.are.same({ file, dep_from_lsp }, linked_files())
     assert.are.same({ { 0, 24 } }, requested)
   end)
 
@@ -60,7 +61,7 @@ describe("watcher", function()
       },
     })
 
-    assert.are.same({ file, dep }, linked_files())
+    assert.are.same({ file, dep_from_lsp }, linked_files())
     assert.are.same({ { 0, 4 } }, requested)
   end)
 end)
