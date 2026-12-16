@@ -16,15 +16,26 @@ function Watcher:new(lsp_client)
   return setmetatable(obj, self)
 end
 
----@return integer[][]
-function Watcher._parse_symbols(path)
-  logger.debug("Parsing symbols for", path)
-  local content = lib.files.read(path)
-  local root, lang = lib.treesitter.get_parse_root(path, content, {})
+---@param path string
+---@return string|fun(root, content: string, path: string):integer[][]
+local function get_symbol_query(path)
+  nio.scheduler()
+  local ft = lib.files.detect_filetype(path)
+  local lang = vim.treesitter.language.get_lang(ft) or ft
   local query = config.watch.symbol_queries[lang]
   if not query then
     error("No symbols query for language: " .. lang)
   end
+  return query
+end
+
+---@param path string
+---@param query string|fun(root, content: string, path: string):integer[][]
+---@return integer[][]
+function Watcher._parse_symbols(path, query)
+  logger.debug("Parsing symbols for", path)
+  local content = lib.files.read(path)
+  local root, lang = lib.treesitter.get_parse_root(path, content, {})
   if type(query) == "function" then
     return query(root, content, path)
   end
@@ -41,12 +52,14 @@ end
 ---@param args neotest.consumers.watch.watcher.WatchArgs
 ---@return string[] paths
 function Watcher:_get_linked_files(path, root_path, args)
+  local query = get_symbol_query(path)
   local symbols = lib.subprocess.enabled()
+      and type(query) == "string"
       and lib.subprocess.call(
         [[require("neotest.consumers.watch.watcher")._parse_symbols]],
-        { path }
+        { path, query }
       )
-    or self._parse_symbols(path)
+    or self._parse_symbols(path, query)
   local path_uri = vim.uri_from_fname(path)
   local dependency_uris = {}
   logger.debug("Getting symbol definitions for", path)
