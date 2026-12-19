@@ -33,7 +33,8 @@ local init = function(client)
   client.listeners.discover_positions = function(_, tree)
     for _, watcher in pairs(watchers) do
       if
-        watcher.tree:data().path == tree:data().path
+        watcher.tree
+        and watcher.tree:data().path == tree:data().path
         and not watcher.discover_positions_event.is_set()
       then
         watcher.discover_positions_event.set()
@@ -143,12 +144,27 @@ function neotest.watch.watch(args)
   end
   watchers[pos_id] = watcher
 
-  start_tasks[pos_id] = nio.run(function()
+  local finished = false
+  local task = nio.run(function()
     lib.notify(("Starting watcher for %s"):format(tree:data().name))
-    watcher:watch(tree, args)
-    lib.notify(("Watcher running for %s"):format(tree:data().name))
+    local ok, err = pcall(watcher.watch, watcher, tree, args)
+    finished = true
+    if watchers[pos_id] ~= watcher then
+      return
+    end
     start_tasks[pos_id] = nil
+    if not ok then
+      watchers[pos_id] = nil
+      if watcher.autocmd_id then
+        watcher:stop_watch()
+      end
+      error(err, 0)
+    end
+    lib.notify(("Watcher running for %s"):format(tree:data().name))
   end)
+  if not finished then
+    start_tasks[pos_id] = task
+  end
 end
 
 neotest.watch.watch = nio.create(neotest.watch.watch, 1)
